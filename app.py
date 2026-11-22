@@ -267,72 +267,40 @@ def similar_images(query_path, top_k=5):
 st.markdown(
     """
 <style>
-/* Main workspace */
-.stApp {
-    background-color: #f8fafc;
-    color: #1e293b;
-}
-
-[data-testid="stHeader"] {
-    background: transparent;
-}
-
 [data-testid="stMainBlockContainer"] {
     max-width: 1200px;
     padding-top: 2rem;
     padding-bottom: 2rem;
 }
 
-/* Dark sidebar */
-[data-testid="stSidebar"] {
-    background-color: #172334;
-    min-width: 230px;
-    max-width: 260px;
+/* Hide the Deploy button */
+[data-testid="stAppDeployButton"] {
+    display: none !important;
 }
 
-[data-testid="stSidebarContent"] {
-    padding-top: 0;
+[data-testid="stSidebar"] {
+    min-width: 230px;
+    max-width: 260px;
 }
 
 [data-testid="stSidebarUserContent"] {
     padding-top: 1rem;
 }
 
-[data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3,
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
-    color: #e2e8f0 !important;
-}
-
-[data-testid="stSidebar"] hr {
-    border-color: #364152;
-}
-
-[data-testid="stSidebar"] button {
-    color: #e2e8f0;
-}
-
-/* Compact headings */
 [data-testid="stMain"] h1 {
     font-size: 2rem !important;
     font-weight: 700;
     letter-spacing: -0.04rem;
-    color: #172334;
 }
 
 [data-testid="stMain"] h2 {
     font-size: 1.35rem !important;
-    color: #172334;
 }
 
 [data-testid="stMain"] h3 {
     font-size: 1.1rem !important;
-    color: #172334;
 }
 
-/* Navigation */
 .stTabs [data-baseweb="tab-list"] {
     gap: 0.3rem;
     flex-wrap: wrap;
@@ -341,41 +309,11 @@ st.markdown(
 .stTabs [data-baseweb="tab"] {
     padding: 0.5rem 0.8rem;
     border-radius: 6px;
-    color: #526174;
 }
 
-.stTabs [aria-selected="true"] {
-    background-color: #e7edf5;
-    color: #243f63 !important;
-}
-
-.stTabs [data-baseweb="tab-highlight"] {
-    background-color: #3d5f89 !important;
-}
-
-.stTabs [data-baseweb="tab-border"] {
-    background-color: #dce3ec;
-}
-
-/* Buttons */
-[data-testid="stBaseButton-primary"] {
-    background-color: #304f75;
-    border-color: #304f75;
-    color: white;
-    border-radius: 7px;
-}
-
-[data-testid="stBaseButton-primary"]:hover {
-    background-color: #243f63;
-    border-color: #243f63;
-    color: white;
-}
-
-/* Result cards */
 [data-testid="stMetric"] {
-    background-color: white;
     padding: 0.7rem 0.9rem;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3));
     border-radius: 8px;
 }
 
@@ -383,18 +321,10 @@ st.markdown(
     font-size: 1.5rem;
 }
 
-/* Compact previews */
 [data-testid="stImage"] img {
     border-radius: 8px;
     max-width: 100%;
     height: auto;
-}
-
-/* Neutral upload area */
-[data-testid="stFileUploaderDropzone"] {
-    background-color: white;
-    border: 1px dashed #b8c4d3;
-    border-radius: 8px;
 }
 </style>
     """,
