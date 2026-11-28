@@ -23,3 +23,21 @@ database/*.db-shm
 
 # Local temporary files
 results/temp_*
+# Local datasets — submission examples belong in /images/
+/python_code/data/
+
+# AI model weights
+*.pt
+*.pth
+*.onnx
+
+# Local databases and temporary files
+/python_code/database/*.db*
+/python_code/results/temp_*
+
+# Virtual environments
+.venv/
+
+# Java build outputs
+/java_code/target/
+*.class
