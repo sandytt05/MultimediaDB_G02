@@ -219,45 +219,151 @@ def list_images(folder):
     )
 
 
-def similar_images(query_path, top_k=5):
+def similar_images(
+    query_path,
+    top_k=5,
+    collection="All indexed images",
+    hide_near_duplicates=True,
+):
+    import hashlib
+
+    def pixel_key(image):
+        digest = hashlib.sha256()
+        digest.update(str(image.shape).encode())
+        digest.update(image.tobytes())
+        return digest.hexdigest()
+
+    def preview(image):
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        return cv2.resize(
+            gray,
+            (128, 128),
+            interpolation=cv2.INTER_AREA,
+        )
+
+    def near_duplicate(first, second):
+        # Heuristic for resized/recompressed/filtered copies.
+        # This is not a calibrated image-identity test.
+        ratio_first = first.shape[1] / first.shape[0]
+        ratio_second = second.shape[1] / second.shape[0]
+
+        if abs(ratio_first / ratio_second - 1.0) > 0.03:
+            return False
+
+        a = preview(first).astype(np.float32)
+        b = preview(second).astype(np.float32)
+
+        if float(a.std()) < 5 or float(b.std()) < 5:
+            return False
+
+        correlation = float(
+            np.corrcoef(a.ravel(), b.ravel())[0, 1]
+        )
+        mean_difference = float(np.mean(np.abs(a - b)))
+
+        return (
+            np.isfinite(correlation)
+            and correlation >= 0.98
+            and mean_difference <= 10
+        )
+
+    allowed_statuses = {
+        "All indexed images": None,
+        "Clean/reference images": {"clean", "reference"},
+        "Poisoned images": {"poisoned", "flagged"},
+        "Restored images": {"restored"},
+    }
+
+    if collection not in allowed_statuses:
+        raise ValueError("Unknown search collection.")
+
+    query = cv2.imread(str(query_path))
+    if query is None:
+        raise ValueError(f"Could not read: {query_path}")
+
     query_hist = extract_histogram(str(query_path))
     records = read_images()
-    results = []
+    allowed = allowed_statuses[collection]
+
+    if allowed is not None:
+        statuses = (
+            records["status"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .str.lower()
+        )
+        records = records.loc[statuses.isin(allowed)]
+
+    candidates = []
+    seen_pixels = {pixel_key(query)}
 
     for _, record in records.iterrows():
-        path = Path(record["filepath"])
+        if pd.isna(record["filepath"]):
+            continue
 
+        path = Path(record["filepath"]).expanduser()
         if not path.is_absolute():
             path = ROOT / path
 
-        if not path.exists():
+        if not path.is_file():
             continue
 
-        if path.resolve() == Path(query_path).resolve():
+        candidate = cv2.imread(str(path))
+        if candidate is None:
             continue
 
-        try:
-            candidate_hist = extract_histogram(str(path))
-            distance = compare_histograms(
-                query_hist,
-                candidate_hist
-            )
-
-            results.append({
-                "id": int(record["id"]),
-                "path": path,
-                "label": record["detected_label"],
-                "status": record["status"],
-                "distance": float(distance),
-            })
-
-        except Exception:
+        key = pixel_key(candidate)
+        if key in seen_pixels:
             continue
 
-    return sorted(
-        results,
-        key=lambda item: item["distance"]
-    )[:top_k]
+        candidate_hist = extract_histogram(str(path))
+        distance = float(
+            compare_histograms(query_hist, candidate_hist)
+        )
+
+        if not np.isfinite(distance):
+            continue
+
+        seen_pixels.add(key)
+
+        if hide_near_duplicates and near_duplicate(query, candidate):
+            continue
+
+        candidates.append({
+            "id": int(record["id"]),
+            "path": path,
+            "label": record["detected_label"],
+            "status": record["status"],
+            "distance": distance,
+        })
+
+    candidates.sort(key=lambda item: item["distance"])
+
+    results = []
+    accepted_images = []
+
+    for item in candidates:
+        if hide_near_duplicates:
+            candidate = cv2.imread(str(item["path"]))
+
+            if candidate is None:
+                continue
+
+            if any(
+                near_duplicate(candidate, previous)
+                for previous in accepted_images
+            ):
+                continue
+
+            accepted_images.append(candidate)
+
+        results.append(item)
+
+        if len(results) >= top_k:
+            break
+
+    return results
 
 
 # --------------------------------------------------
@@ -807,30 +913,68 @@ with tabs[3]:
     search_method = st.radio(
         "Search method",
         ["Query by Image", "Query by Label"],
-        horizontal=True
+        horizontal=True,
+    )
+
+    collection = st.selectbox(
+        "Search collection",
+        [
+            "Clean/reference images",
+            "All indexed images",
+            "Poisoned images",
+            "Restored images",
+        ],
+        key="cbir_collection",
+    )
+
+    st.caption(
+        "Collections use stored database status. "
+        "Files must be indexed before they can appear in search."
     )
 
     if search_method == "Query by Image":
+        hide_near_duplicates = st.checkbox(
+            "Hide near-identical versions of the same photo",
+            value=True,
+            key="cbir_hide_near_duplicates",
+        )
+
+        st.caption(
+            "Duplicate filtering is approximate. Turn it off "
+            "to compare original, attacked, and restored versions."
+        )
+
         query_upload = st.file_uploader(
             "Upload a query image",
             type=["jpg", "jpeg", "png"],
-            key="query_upload"
+            key="query_upload",
         )
 
         if query_upload is not None:
             display_image(query_upload, "Query image")
 
             if st.button("Find Similar Images"):
+                query_path = None
+
                 try:
                     query_path = save_upload(
                         query_upload,
-                        UPLOAD_DIR
+                        UPLOAD_DIR,
                     )
 
-                    results = similar_images(query_path, 5)
+                    results = similar_images(
+                        query_path,
+                        top_k=5,
+                        collection=collection,
+                        hide_near_duplicates=hide_near_duplicates,
+                    )
 
                     if not results:
-                        st.info("No indexed images found.")
+                        st.info(
+                            "No eligible indexed images were found. "
+                            "Try another collection, disable duplicate "
+                            "filtering, or index more images."
+                        )
 
                     for item in results:
                         col1, col2 = st.columns([1, 3])
@@ -839,37 +983,99 @@ with tabs[3]:
                             display_image(item["path"])
 
                         with col2:
+                            st.write("**ID:**", item["id"])
                             st.write("**Label:**", item["label"])
                             st.write("**Status:**", item["status"])
                             st.write(
                                 "**Distance:**",
-                                f'{item["distance"]:.4f}'
+                                f'{item["distance"]:.4f}',
                             )
+                            st.caption(
+                                f'{item["path"].parent.name}/'
+                                f'{item["path"].name}'
+                            )
+
+                    if results:
+                        st.caption(
+                            "Lower distance means more similar "
+                            "HSV color distributions."
+                        )
 
                 except Exception as error:
                     st.error(f"Search failed: {error}")
 
-    else:
-        label_query = st.text_input("Enter detected label")
+                finally:
+                    if query_path is not None:
+                        query_path.unlink(missing_ok=True)
 
-        if st.button("Search by Label"):
+    else:
+        try:
             records = read_images()
 
-            if label_query.strip():
-                matches = records[
-                    records["detected_label"]
-                    .fillna("")
-                    .str.lower() == label_query.strip().lower()
-                ]
+            status_groups = {
+                "Clean/reference images": {"clean", "reference"},
+                "Poisoned images": {"poisoned", "flagged"},
+                "Restored images": {"restored"},
+            }
 
-                if matches.empty:
-                    st.info("No matching images found.")
-                else:
+            if collection in status_groups:
+                statuses = (
+                    records["status"]
+                    .fillna("")
+                    .astype(str)
+                    .str.strip()
+                    .str.lower()
+                )
+
+                records = records.loc[
+                    statuses.isin(status_groups[collection])
+                ].copy()
+
+            normalized_labels = (
+                records["detected_label"]
+                .fillna("")
+                .astype(str)
+                .str.strip()
+                .str.casefold()
+            )
+
+            available_labels = sorted(
+                label
+                for label in normalized_labels.unique()
+                if label and label != "none"
+            )
+
+            if not available_labels:
+                st.info(
+                    "No labels are indexed in this collection. "
+                    "Choose another collection or ingest images first."
+                )
+
+            else:
+                label_query = st.selectbox(
+                    "Select an indexed label",
+                    available_labels,
+                    key="cbir_label_query",
+                )
+
+                if st.button("Search by Label"):
+                    matches = records.loc[
+                        normalized_labels == label_query
+                    ].copy()
+
+                    st.write(
+                        f"Found {len(matches)} database records "
+                        f"for '{label_query}'."
+                    )
+
                     st.dataframe(
                         matches,
                         width="stretch",
-                        hide_index=True
+                        hide_index=True,
                     )
+
+        except Exception as error:
+            st.error(f"Label search failed: {error}")
 
 # --------------------------------------------------
 # 8. DATABASE BROWSER

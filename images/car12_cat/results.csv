@@ -1,0 +1,2 @@
+image,target,original_label,original_confidence,attacked_label,attacked_confidence,target_confidence,target_met,repaired_label,repaired_confidence,car_recovered,max_pixel_change
+car12,cat,car,0.8705503344535828,cat,0.9173383712768555,0.9173383712768555,True,car,0.7780464887619019,True,8

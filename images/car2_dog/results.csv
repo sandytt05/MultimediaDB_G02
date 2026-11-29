@@ -1,0 +1,2 @@
+image,target,original_label,original_confidence,attacked_label,attacked_confidence,target_confidence,target_met,repaired_label,repaired_confidence,car_recovered,max_pixel_change
+car2,dog,car,0.9439641237258911,dog,0.9971676468849182,0.9971676468849182,True,car,0.8732812404632568,True,8
